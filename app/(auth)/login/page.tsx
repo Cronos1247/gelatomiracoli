@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { AuthLoginForm } from "@/components/auth/AuthLoginForm";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+const APP_HOME_PATH = "/mobile";
+
 type LoginPageProps = {
   searchParams: Promise<{
     status?: string;
@@ -18,7 +20,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     } = await supabase.auth.getUser();
 
     if (user) {
-      redirect("/portal/dashboard");
+      redirect(APP_HOME_PATH);
     }
   }
 
@@ -35,11 +37,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               className="mt-5 text-5xl leading-none tracking-[-0.06em] text-white sm:text-6xl"
               style={{ fontFamily: "var(--font-miracoli-serif)" }}
             >
-              A Luxury Command Center for Precision Gelato.
+              Gelato Miracoli App.
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-white/58">
-              Step into the portal where chemistry, pricing, uploads, and production formulas live
-              in one polished glass cockpit.
+              Use the same app experience from the website and mobile app: equipment, recipes,
+              pantry, and production in one place.
             </p>
           </section>
 
@@ -54,7 +56,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               Welcome Back, Maestro
             </h2>
             <p className="mt-3 text-sm leading-7 text-white/50">
-              Log in to open the Command Center and continue balancing, pricing, and publishing.
+              Log in to open the shared app experience.
             </p>
 
             {status === "check-email" ? (
