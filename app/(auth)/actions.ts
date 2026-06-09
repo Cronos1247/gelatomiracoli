@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+const APP_HOME_PATH = "/mobile";
+
 type LoginState = {
   error: string | null;
 };
@@ -40,7 +42,7 @@ export async function loginAction(
     return { error: error.message };
   }
 
-  redirect("/portal/dashboard");
+  redirect(APP_HOME_PATH);
 }
 
 export async function signupAction(
@@ -97,7 +99,7 @@ export async function signupAction(
   return {
     error: null,
     success: true,
-    nextPath: hasSession ? "/portal/onboarding" : "/login?status=check-email",
+    nextPath: hasSession ? APP_HOME_PATH : "/login?status=check-email",
     message: hasSession
       ? "Welcome to the Lab."
       : "Check your inbox to confirm your account, then log in to continue.",
