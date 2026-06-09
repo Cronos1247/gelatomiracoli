@@ -1,7 +1,8 @@
 import { ARCHETYPES, type ArchetypeKey } from "@/lib/balance-gelato";
-import { displayTypePacRanges } from "@/lib/default-data";
+import { defaultEquipment, defaultIngredients, displayTypePacRanges } from "@/lib/default-data";
 import { generateRecipeFromKeyword } from "@/lib/maestro-generator";
 import { chefAssistantPrompt } from "@/lib/chef-assistant/chefAssistantPrompt";
+import { buildSoftwareGuideResponse } from "@/lib/chef-assistant/software-guide";
 import type {
   ChefAssistantCard,
   ChefAssistantContext,
@@ -68,13 +69,38 @@ function buildRecipeCard(message: string, context: ChefAssistantContext): ChefAs
     return null;
   }
 
-  const draft = generateRecipeFromKeyword(keyword, 1, {
-    ingredientLibrary: context.ingredients,
-    pantryStock: context.pantryStock,
-    displayType: context.displayType,
-    availableSugars: context.availableSugars,
-    equipment: context.selectedEquipment,
-  });
+  let draft: ReturnType<typeof generateRecipeFromKeyword>;
+
+  try {
+    draft = generateRecipeFromKeyword(keyword, 1, {
+      ingredientLibrary: context.ingredients.length ? context.ingredients : defaultIngredients,
+      pantryStock: context.pantryStock,
+      displayType: context.displayType,
+      availableSugars: context.availableSugars,
+      equipment: {
+        ...defaultEquipment[0],
+        ...context.selectedEquipment,
+      },
+    });
+  } catch (error) {
+    return {
+      summary: "The Maestro heard the request, but the balance solver could not finish that draft.",
+      cards: [
+        {
+          id: `recipe-error-${Date.now()}`,
+          type: "note",
+          title: `${keyword} needs pantry context`,
+          subtitle: "Recipe draft was not generated.",
+          bullets: [
+            error instanceof Error ? error.message : "The recipe engine could not solve this formula.",
+            "Check that Whole Milk, Heavy Cream, Sucrose, Dextrose, and a matching flavor ingredient are available.",
+            "Try a direct prompt like 'create chocolate 3kg' or add the ingredient to Pantry first.",
+          ],
+        },
+      ],
+    };
+  }
+
   const archetypeKey = mapGeneratorArchetype(draft.archetype);
   const recipeDraft: ChefAssistantRecipeDraft = {
     keyword,
@@ -245,6 +271,12 @@ export function buildChefAssistantResponse(
 
   if (/less sweet|less sugary|reduce sweetness|not so sweet|make this less sweet/.test(normalized)) {
     return buildLessSweetAdjustment(context);
+  }
+
+  const guideResponse = buildSoftwareGuideResponse(message, context);
+
+  if (guideResponse) {
+    return guideResponse;
   }
 
   return buildRecipeCard(message, context) ?? buildFallbackNote(context);
