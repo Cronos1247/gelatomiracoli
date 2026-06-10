@@ -25,6 +25,19 @@ type RecipeItemRow = {
   percentage: number | null;
 };
 
+function isUuid(value: string | null | undefined) {
+  return Boolean(
+    value &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        value
+      )
+  );
+}
+
+function toNullableUuid(value: unknown) {
+  return typeof value === "string" && isUuid(value) ? value : null;
+}
+
 function getSupabaseWriteClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey =
@@ -180,6 +193,10 @@ export async function POST(request: Request) {
   }
 
   const payload = (await request.json()) as Partial<RecipeBookEntry>;
+  const authHeader = request.headers.get("authorization");
+  const accessToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
+  const authResult = accessToken ? await supabase.auth.getUser(accessToken) : null;
+  const userId = authResult?.data.user?.id ?? null;
 
   if (!payload.recipeName || !payload.createdAt || !payload.logicSnapshot) {
     return NextResponse.json({ error: "Invalid recipe snapshot payload." }, { status: 400 });
@@ -187,14 +204,11 @@ export async function POST(request: Request) {
 
   const recipeInsert = {
     name: String(payload.recipeName),
-    user_id: null,
+    user_id: userId,
     created_at: String(payload.createdAt),
     total_weight_grams: Number(payload.totalMixWeight ?? 0),
-    equipment_id: payload.equipmentId ? String(payload.equipmentId) : null,
-    active_case_id:
-      typeof (payload as { activeCaseId?: unknown }).activeCaseId === "string"
-        ? String((payload as { activeCaseId?: string }).activeCaseId)
-        : null,
+    equipment_id: toNullableUuid(payload.equipmentId),
+    active_case_id: toNullableUuid((payload as { activeCaseId?: unknown }).activeCaseId),
     is_on_display: Boolean((payload as { isOnDisplay?: unknown }).isOnDisplay),
     logic_snapshot: payload.logicSnapshot,
     is_sorbet: Boolean(payload.isSorbet),
@@ -253,4 +267,54 @@ export async function POST(request: Request) {
     recipeId: recipeResult.data.id,
     syncedAt: recipeResult.data.created_at,
   });
+}
+
+export async function DELETE(request: Request) {
+  const supabase = getSupabaseWriteClient();
+
+  if (!supabase) {
+    return NextResponse.json(
+      { error: "Supabase is not configured for recipe snapshots." },
+      { status: 500 }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const recipeId = searchParams.get("id");
+
+  if (!isUuid(recipeId)) {
+    return NextResponse.json({ error: "Invalid recipe id." }, { status: 400 });
+  }
+
+  const authHeader = request.headers.get("authorization");
+  const accessToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
+  const authResult = accessToken ? await supabase.auth.getUser(accessToken) : null;
+  const userId = authResult?.data.user?.id ?? null;
+  const recipeQuery = supabase.from("recipes").select("id").eq("id", recipeId).limit(1);
+  const scopedRecipeQuery = userId ? recipeQuery.eq("user_id", userId) : recipeQuery.is("user_id", null);
+  const recipeResult = await scopedRecipeQuery.maybeSingle();
+
+  if (recipeResult.error) {
+    return NextResponse.json({ error: recipeResult.error.message }, { status: 500 });
+  }
+
+  if (!recipeResult.data) {
+    return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
+  }
+
+  const itemDelete = await supabase.from("recipe_items").delete().eq("recipe_id", recipeId);
+
+  if (itemDelete.error) {
+    return NextResponse.json({ error: itemDelete.error.message }, { status: 500 });
+  }
+
+  const recipeDeleteQuery = supabase.from("recipes").delete().eq("id", recipeId);
+  const scopedDeleteQuery = userId ? recipeDeleteQuery.eq("user_id", userId) : recipeDeleteQuery.is("user_id", null);
+  const recipeDelete = await scopedDeleteQuery;
+
+  if (recipeDelete.error) {
+    return NextResponse.json({ error: recipeDelete.error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ deleted: true });
 }

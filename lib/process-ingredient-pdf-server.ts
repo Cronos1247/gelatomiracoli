@@ -10,7 +10,18 @@ function normalizeWhitespace(text: string) {
 }
 
 async function extractPdfTextFromBuffer(data: Uint8Array) {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf");
+  const globalScope = globalThis as Record<string, unknown>;
+
+  globalScope.DOMMatrix ??= class DOMMatrix {};
+  globalScope.ImageData ??= class ImageData {};
+  globalScope.Path2D ??= class Path2D {};
+
+  const pdfjsModule = await import("pdfjs-dist/legacy/build/pdf.js");
+  const pdfjs = (
+    "getDocument" in pdfjsModule
+      ? pdfjsModule
+      : (pdfjsModule as unknown as { default: typeof pdfjsModule }).default
+  ) as typeof pdfjsModule;
   const pdfDocument = await pdfjs.getDocument({ data }).promise;
   const pages: string[] = [];
 
@@ -90,4 +101,9 @@ export async function parseRemoteTechnicalSheet(url: string) {
   const text = await extractPdfTextFromBuffer(bytes);
 
   return parsePreGelTechnicalSheet(text, decodeURIComponent(url.split("/").pop() ?? "remote-sheet.pdf"));
+}
+
+export async function parseLocalTechnicalSheetBytes(bytes: Uint8Array, fileName = "uploaded-sheet.pdf") {
+  const text = await extractPdfTextFromBuffer(bytes);
+  return parsePreGelTechnicalSheet(text, fileName);
 }
